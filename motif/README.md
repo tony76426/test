@@ -1,2 +1,4 @@
 # MOTIF 3.0.0 — vehicle candidate
 Rebuilt from the accessible 0.1.0 source, not the unavailable 0.2.0 exact source. Auto-start coordinates the controller and source scan; music permissions and USB persisted SAF access are required. Android head-unit launcher must launch MOTIF on ignition; no background boot launch bypass. Media3 handles audio focus and media controls where supported. Four fixed navigation tabs, large home transport controls, artwork, automatic day/night theme, initial gain limit, optional fade-in. Debug signing differs from the existing experimental APK; test separately before replacing. No claim of vehicle testing or full feature parity. Run CI assembleDebug, apksigner verify, lintDebug; verify 1024x600 and 1280x720 layouts, USB unplug/replug, permission denial, paused/resumed, and navigation audio on actual unit.
+
+CI candidate build requested on branch push. Do not label or distribute as production until signature and runtime checks pass.
