@@ -1,7 +1,7 @@
 name: Build MOTIF APK
 on:
   push:
-    branches: [motif-android-v3.3.0]
+    branches: [motif-android-v3.3.1]
   workflow_dispatch:
 permissions:
   contents: read
@@ -28,11 +28,11 @@ jobs:
       - run: gradle --no-daemon -p motif :app:assembleDebug
       - run: |
           mkdir -p dist
-          cp motif/app/build/outputs/apk/debug/app-debug.apk dist/MOTIF-v3.3.0-debug.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/MOTIF-v3.3.0-debug.apk
-          cd dist && sha256sum MOTIF-v3.3.0-debug.apk > SHA256SUMS.txt
+          cp motif/app/build/outputs/apk/debug/app-debug.apk dist/MOTIF-v3.3.1-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs dist/MOTIF-v3.3.1-debug.apk
+          cd dist && sha256sum MOTIF-v3.3.1-debug.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: MOTIF-v3.3.0
+          name: MOTIF-v3.3.1
           path: dist/
       - run: gradle --no-daemon -p motif :app:lintDebug
