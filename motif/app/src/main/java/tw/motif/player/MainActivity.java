@@ -26,15 +26,22 @@ public class MainActivity extends Activity {
  private final ExecutorService io=Executors.newSingleThreadExecutor();
  private ListenableFuture<MediaController> pending; private MediaController ctl;
  private List<Store.Song> songs=new ArrayList<>();
- private LinearLayout root,body,list; private TextView title,artist,time,play,heart,shuffle,repeat,status; private SeekBar seek; private TextView clock, dateLabel, endTime, quickHeart; private boolean champagne;
+ private LinearLayout root,body,list; private TextView title,artist,time,play,heart,shuffle,repeat,status; private SeekBar seek; private TextView clock, dateLabel, endTime, quickHeart; private boolean champagne; private SkinDashboard skinDashboard; private Bitmap blueSkin,goldSkin;
  private String page="首頁",filter=""; private boolean dragging=false,scanning=false,dead=false,initial=true;
  private int bg,panel,fg,muted,gold; private boolean scanReady=false, permissionAsked=false, autoPending=true, userInteracted=false; private ImageView artwork; private String artworkId=""; private int artworkGeneration=0; private final ExecutorService artIo=Executors.newSingleThreadExecutor(); private boolean mediaReceiverRegistered=false; private final BroadcastReceiver mediaReceiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){h.postDelayed(()->{if(!dead)scan(false);},800);h.postDelayed(()->{if(!dead)scan(false);},5000);}};
  private final Runnable tick=new Runnable(){public void run(){if(!dead){refresh();h.postDelayed(this,500);}}};
- @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);getWindow().getDecorView().setSystemUiVisibility(5894);
+ @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);applyFullscreen();
  songs=Store.read(this,"library");theme();render();
  SessionToken token=new SessionToken(this,new ComponentName(this,PlaybackService.class));
  pending=new MediaController.Builder(this,token).buildAsync();pending.addListener(()->{if(dead)return;try{ctl=pending.get();ctl.addListener(new Player.Listener(){@Override public void onEvents(Player p,Player.Events e){refresh();}@Override public void onPlayerError(PlaybackException ex){if(status!=null)status.setText("無法播放，請重新掃描或選下一首");}});maybeStart();refresh();}catch(Exception e){if(status!=null)status.setText("播放服務連線失敗");}},command->h.post(command));h.post(tick);
  IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_MEDIA_MOUNTED);f.addAction(Intent.ACTION_MEDIA_UNMOUNTED);f.addAction(Intent.ACTION_MEDIA_REMOVED);f.addDataScheme("file");try{if(Build.VERSION.SDK_INT>=33)registerReceiver(mediaReceiver,f,Context.RECEIVER_EXPORTED);else registerReceiver(mediaReceiver,f);mediaReceiverRegistered=true;}catch(Exception ignored){} if(hasAudio()||!Store.prefs(this).getStringSet("trees",Collections.emptySet()).isEmpty())scan(false);else{scanReady=true;h.post(()->{if(!dead&&!permissionAsked){permissionAsked=true;permission();}});} }
+ private void applyFullscreen(){
+ Window w=getWindow();w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+ if(Build.VERSION.SDK_INT>=28){WindowManager.LayoutParams lp=w.getAttributes();lp.layoutInDisplayCutoutMode=Build.VERSION.SDK_INT>=30?WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS:WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;w.setAttributes(lp);}
+ w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+ if(Build.VERSION.SDK_INT>=30){w.setDecorFitsSystemWindows(false);WindowInsetsController c=w.getInsetsController();if(c!=null){c.hide(WindowInsets.Type.systemBars());c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);}}
+ }
+ @Override public void onWindowFocusChanged(boolean focus){super.onWindowFocusChanged(focus);if(focus&&!"搜尋".equals(page))applyFullscreen();}
  private boolean hasAudio(){return checkSelfPermission(Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":Manifest.permission.READ_EXTERNAL_STORAGE)==PackageManager.PERMISSION_GRANTED;}
  private void permission(){if(hasAudio())scan(true);else requestPermissions(new String[]{Build.VERSION.SDK_INT>=33?"android.permission.READ_MEDIA_AUDIO":Manifest.permission.READ_EXTERNAL_STORAGE},71);}
  @Override public void onRequestPermissionsResult(int req,String[] perms,int[] result){super.onRequestPermissionsResult(req,perms,result);if(req==71&&result.length>0&&result[0]==PackageManager.PERMISSION_GRANTED){scanReady=false;scan(true);}else if(req==71){scanReady=true;maybeStart();}}
@@ -92,8 +99,9 @@ public class MainActivity extends Activity {
  private void add(LinearLayout p,View v,int w,int height,float weight){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(w<0?w:dp(w),height<0?height:dp(height),weight);lp.setMargins(dp(4),dp(3),dp(4),dp(3));p.addView(v,lp);}
  private void render(){
  title=artist=time=play=heart=shuffle=repeat=status=clock=dateLabel=endTime=quickHeart=null;seek=null;list=null;artwork=null;artworkId="";artworkGeneration++;
- root=col();root.setPadding(dp(8),dp(5),dp(8),dp(7));root.setBackgroundColor(bg);setContentView(root);
- if(Build.VERSION.SDK_INT>=35)root.setOnApplyWindowInsetsListener((v,i)->{Insets in=i.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());v.setPadding(dp(8)+in.left,dp(5)+in.top,dp(8)+in.right,dp(7)+in.bottom);return i;});
+ skinDashboard=null;
+ if(page.equals("首頁")){root=null;body=null;skinDashboard=new SkinDashboard(this);setContentView(skinDashboard);refresh();return;}
+ root=col();root.setPadding(0,0,0,0);root.setBackgroundColor(bg);setContentView(root);
  int sh=getResources().getConfiguration().screenHeightDp,sw=getResources().getConfiguration().screenWidthDp;
  boolean compact=sh<390;int railWidth=Math.max(96,Math.min(150,(int)(sw*.143f)));
  LinearLayout main=row();main.setGravity(Gravity.TOP);tight(root,main,-1,0,1,0,0);
@@ -125,6 +133,108 @@ public class MainActivity extends Activity {
  tight(root,bar,-1,compact?74:100,0,1,3);
  }
  private void toggleFavorite(){if(ctl!=null&&ctl.getCurrentMediaItem()!=null)Store.favorite(this,ctl.getCurrentMediaItem().mediaId);refresh();}
+ private Bitmap loadSkin(){
+ Bitmap bitmap=champagne?goldSkin:blueSkin;
+ if(bitmap==null)try(java.io.InputStream input=getAssets().open(champagne?"bmusi_gold.jpg":"bmusi_blue.jpg")){
+ bitmap=BitmapFactory.decodeStream(input);if(champagne)goldSkin=bitmap;else blueSkin=bitmap;
+ }catch(java.io.IOException ignored){}
+ return bitmap;
+ }
+ // Image-based full screen dashboard. Only decorative pixels are baked in. Native, focusable controls sit over the artwork.
+ private final class SkinDashboard extends FrameLayout {
+ final DashboardCanvas canvasView;final ArrayList<View> hits=new ArrayList<>();final ArrayList<float[]> boxes=new ArrayList<>();final Bitmap skin;
+ SkinDashboard(Context context){super(context);setBackgroundColor(bg);skin=loadSkin();canvasView=new DashboardCanvas(context);addView(canvasView,new FrameLayout.LayoutParams(-1,-1));artwork=new ImageView(context);
+ hit("首頁",10,106,177,183,()->navigate("首頁"));
+ hit("音樂庫",10,187,177,260,()->navigate("音樂庫"));
+ hit("搜尋",10,264,177,337,()->navigate("搜尋"));
+ hit("播放清單",10,339,177,413,()->navigate("播放清單"));
+ hit("設定",10,417,177,496,()->navigate("設定"));
+ hit("收藏目前歌曲",1046,344,1131,425,()->toggleFavorite());
+ hit("目前播放清單",1161,344,1246,425,()->{page="播放清單";filter="queue";render();});
+ hit("隨機播放",39,552,245,679,()->{if(ctl!=null){ctl.setShuffleModeEnabled(!ctl.getShuffleModeEnabled());refresh();}});
+ hit("上一首",263,552,462,679,()->{if(ctl!=null)ctl.seekToPreviousMediaItem();});
+ hit("播放或暫停",501,535,661,693,()->playToggle());
+ hit("下一首",698,552,883,679,()->{if(ctl!=null)ctl.seekToNextMediaItem();});
+ hit("循環模式",900,552,1064,679,()->{if(ctl!=null){ctl.setRepeatMode((ctl.getRepeatMode()+1)%3);refresh();}});
+ hit("我的最愛",1082,552,1248,679,()->toggleFavorite());
+ seek=new SeekBar(context);seek.setMax(1000);seek.setPadding(0,0,0,0);seek.setProgressDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));seek.setThumb(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));seek.setThumbOffset(0);seek.setBackground(null);seek.setContentDescription("播放進度");
+ seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+ public void onStartTrackingTouch(SeekBar b){dragging=true;}
+ public void onProgressChanged(SeekBar b,int value,boolean user){if(user)canvasView.invalidate();}
+ public void onStopTrackingTouch(SeekBar b){if(ctl!=null&&ctl.getDuration()>0)ctl.seekTo(ctl.getDuration()*b.getProgress()/1000);dragging=false;canvasView.invalidate();}
+ });
+ hits.add(seek);boxes.add(new float[]{335,456,1105,504});addView(seek,new FrameLayout.LayoutParams(1,1));
+ }
+ private void hit(String desc,float left,float top,float right,float bottom,Runnable action){
+ android.widget.Button b=new android.widget.Button(MainActivity.this);b.setText("");b.setContentDescription(desc);b.setBackgroundColor(Color.TRANSPARENT);b.setMinWidth(0);b.setMinHeight(0);b.setMinimumWidth(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);b.setFocusable(true);b.setOnClickListener(v->{action.run();canvasView.invalidate();});hits.add(b);boxes.add(new float[]{left,top,right,bottom});addView(b,new FrameLayout.LayoutParams(1,1));
+ }
+ float virtualWidth(){return getHeight()>0?getWidth()*720f/getHeight():1280f;}
+ float map(float x,boolean bottom){
+ float width=virtualWidth(),center=bottom?580f:688f,half=bottom?85f:175f,dst=center*width/1280f;
+ float safeHalf=Math.min(half,Math.min(dst,width-dst)*.72f),left=center-half,right=center+half;
+ if(x<left)return x/left*(dst-safeHalf);
+ if(x>right)return dst+safeHalf+(x-right)/(1280f-right)*(width-dst-safeHalf);
+ return dst+(x-center)*safeHalf/half;
+ }
+ @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+ int w=r-l,h=b-t;canvasView.layout(0,0,w,h);float scale=h/720f;
+ for(int n=0;n<hits.size();n++){float[] q=boxes.get(n);boolean lower=q[1]>=528;int x1=Math.round(map(q[0],lower)*scale),x2=Math.round(map(q[2],lower)*scale),y1=Math.round(q[1]*scale),y2=Math.round(q[3]*scale);
+ View v=hits.get(n);v.measure(MeasureSpec.makeMeasureSpec(Math.max(1,x2-x1),MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(Math.max(1,y2-y1),MeasureSpec.EXACTLY));v.layout(x1,y1,x2,y2);}
+ }
+ private final class DashboardCanvas extends View {
+ final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+ final Typeface normal=Typeface.create("sans-serif",Typeface.NORMAL),medium=Typeface.create("sans-serif-medium",Typeface.NORMAL);
+ DashboardCanvas(Context c){super(c);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+ void slice(Canvas c,int top,int bottom,boolean lower){
+ int[] cuts=lower?new int[]{0,495,665,1280}:new int[]{0,513,863,1280};
+ for(int k=0;k<cuts.length-1;k++){Rect src=new Rect(cuts[k],top,cuts[k+1],bottom);RectF dest=new RectF(map(cuts[k],lower),top,map(cuts[k+1],lower),bottom);c.drawBitmap(skin,src,dest,p);}
+ }
+ void text(Canvas c,String value,float x,float y,float size,int color,boolean bold,float max,Paint.Align alignment){
+ p.setShader(null);p.setStyle(Paint.Style.FILL);p.setColor(color);p.setTypeface(bold?medium:normal);p.setTextSize(size);p.setTextAlign(alignment);
+ if(value==null)value="";if(max>0&&p.measureText(value)>max){String ell="…";int end=p.breakText(value,true,Math.max(0,max-p.measureText(ell)),null);value=value.substring(0,end)+ell;}
+ c.drawText(value,x,y,p);
+ }
+ void heartIcon(Canvas c,float x,float y,float size,boolean selected){
+ Path h=new Path();h.moveTo(x,y+size*.42f);h.cubicTo(x-size*.64f,y-size*.04f,x-size*.62f,y-size*.47f,x-size*.28f,y-size*.48f);h.cubicTo(x-size*.13f,y-size*.49f,x-size*.04f,y-size*.38f,x,y-size*.26f);h.cubicTo(x+size*.04f,y-size*.38f,x+size*.13f,y-size*.49f,x+size*.28f,y-size*.48f);h.cubicTo(x+size*.62f,y-size*.47f,x+size*.64f,y-size*.04f,x,y+size*.42f);h.close();
+ p.setStyle(selected?Paint.Style.FILL:Paint.Style.STROKE);p.setStrokeWidth(2.7f);p.setStrokeJoin(Paint.Join.ROUND);p.setColor(selected?gold:fg);c.drawPath(h,p);p.setStyle(Paint.Style.FILL);
+ }
+ @Override protected void onDraw(Canvas c){
+ if(getHeight()<=0||getWidth()<=0)return;float scale=getHeight()/720f;c.save();c.scale(scale,scale);float width=virtualWidth();p.setColor(Color.WHITE);p.setShader(null);
+ if(skin!=null){slice(c,0,528,false);slice(c,528,720,true);}else{c.drawColor(bg);}
+ MediaItem m=ctl==null?null:ctl.getCurrentMediaItem();boolean playing=ctl!=null&&ctl.isPlaying(),ready=ctl!=null&&ctl.getPlayWhenReady();boolean fav=m!=null&&Store.favorites(MainActivity.this).contains(m.mediaId),shuffled=ctl!=null&&ctl.getShuffleModeEnabled();int mode=ctl==null?Player.REPEAT_MODE_ALL:ctl.getRepeatMode();
+ java.util.Date now=new java.util.Date();
+ text(c,new java.text.SimpleDateFormat("HH:mm",Locale.TAIWAN).format(now),map(88,false),48,39,fg,true,map(173,false)-map(3,false),Paint.Align.CENTER);
+ text(c,new java.text.SimpleDateFormat("M月d日 EEE",Locale.TAIWAN).format(now),map(88,false),80,19,muted,false,map(173,false)-map(3,false),Paint.Align.CENTER);
+ String state=scanning?"掃描中":playing?"● 播放中":m==null?"○ 等待音樂":"Ⅱ 已暫停";
+ text(c,state,map(1256,false),45,22,fg,false,map(1260,false)-map(1090,false),Paint.Align.RIGHT);
+ String song=m==null?"尚未選擇音樂":Store.str(ctl.getMediaMetadata().title),by=m==null?"請加入本機音樂":Store.str(ctl.getMediaMetadata().artist);
+ // The cover fills the circular center only. Decorative vinyl and the glow remain original generated pixels.
+ Drawable art=artwork==null?null:artwork.getDrawable();
+ if(art!=null&&art.getIntrinsicWidth()>0&&art.getIntrinsicHeight()>0){
+ float cx=map(688,false),cy=203,radius=Math.min(map(763,false)-cx,60f),aw=art.getIntrinsicWidth(),ah=art.getIntrinsicHeight(),factor=(radius*2+2)/Math.min(aw,ah);int hw=(int)Math.ceil(aw*factor/2),hh=(int)Math.ceil(ah*factor/2);
+ int save=c.save();Path clip=new Path();clip.addCircle(cx,cy,radius,Path.Direction.CW);c.clipPath(clip);art.setBounds(Math.round(cx)-hw,Math.round(cy)-hh,Math.round(cx)+hw,Math.round(cy)+hh);art.draw(c);c.restoreToCount(save);
+ }
+ text(c,song,map(690,false),405,35,fg,true,map(1035,false)-map(335,false),Paint.Align.CENTER);
+ text(c,by,map(690,false),447,23,muted,false,map(1035,false)-map(335,false),Paint.Align.CENTER);
+ heartIcon(c,map(1089,false),385,37,fav);
+ long duration=ctl==null?0:ctl.getDuration(),pos=ctl==null?0:ctl.getCurrentPosition();
+ float progress=duration>0?(dragging&&seek!=null?seek.getProgress()/1000f:Math.min(1f,Math.max(0f,pos/(float)duration))):0f;
+ float x1=map(335,false),x2=map(1105,false),xx=x1+(x2-x1)*progress,y=480;
+ text(c,fmt(dragging&&duration>0?(long)(duration*progress):pos),map(318,false),487,22,muted,false,0,Paint.Align.RIGHT);
+ text(c,fmt(duration),map(1132,false),487,22,muted,false,0,Paint.Align.LEFT);
+ p.setColor(champagne?0xff64594d:0xff435271);c.drawRoundRect(x1,y-4,x2,y+4,4,4,p);
+ if(xx>x1){p.setShader(new LinearGradient(x1,y,Math.max(x1+1,xx),y,new int[]{champagne?0xffffe5b0:0xffbdefff,gold,champagne?0xffb78948:0xff496bed},null,Shader.TileMode.CLAMP));c.drawRoundRect(x1,y-4,xx,y+4,4,4,p);p.setShader(null);}
+ p.setShader(new RadialGradient(xx-2,y-3,10,new int[]{0xffffffff,gold},null,Shader.TileMode.CLAMP));c.drawCircle(xx,y,10,p);p.setShader(null);
+ float pc=map(580,true),py=613;p.setColor(fg);
+ if(ready){c.drawRoundRect(pc-15,py-23,pc-5,py+23,3,3,p);c.drawRoundRect(pc+5,py-23,pc+15,py+23,3,3,p);}
+ else{Path tri=new Path();tri.moveTo(pc-17,py-25);tri.lineTo(pc+26,py);tri.lineTo(pc-17,py+25);tri.close();c.drawPath(tri,p);}
+ heartIcon(c,map(1168,true),594,36,fav);
+ text(c,mode==Player.REPEAT_MODE_ONE?"單曲循環":mode==Player.REPEAT_MODE_ALL?"清單循環":"不循環",map(984,true),647,22,mode==0?muted:fg,false,map(1064,true)-map(902,true),Paint.Align.CENTER);
+ if(shuffled){p.setColor(gold);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2);c.drawRoundRect(map(39,true)+2,554,map(245,true)-2,676,22,22,p);p.setStyle(Paint.Style.FILL);}
+ c.restore();
+ }
+ }
+ }
  private void tight(LinearLayout parent,View child,int width,int height,float weight,int horizontal,int vertical){
  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(width<0?width:dp(width),height<0?height:dp(height),weight);
  lp.setMargins(dp(horizontal),dp(vertical),dp(horizontal),dp(vertical));parent.addView(child,lp);
@@ -167,12 +277,12 @@ public class MainActivity extends Activity {
  c.restoreToCount(save);
  }
  }
- private void loadArtwork(MediaItem m){if(artwork==null)return;String id=m==null?"":m.mediaId;if(id.equals(artworkId))return;artworkId=id;int g=++artworkGeneration;artwork.setImageDrawable(null);if(id.isEmpty())return;artIo.execute(()->{android.graphics.Bitmap bitmap=null;android.media.MediaMetadataRetriever retriever=new android.media.MediaMetadataRetriever();try{retriever.setDataSource(this,Uri.parse(id));byte[] bytes=retriever.getEmbeddedPicture();if(bytes!=null){android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1000)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);}}catch(Exception ignored){}finally{try{retriever.release();}catch(Exception ignored){}}final android.graphics.Bitmap result=bitmap;h.post(()->{if(!dead&&artwork!=null&&g==artworkGeneration)artwork.setImageBitmap(result);});});}
+ private void loadArtwork(MediaItem m){if(artwork==null)return;String id=m==null?"":m.mediaId;if(id.equals(artworkId))return;artworkId=id;int g=++artworkGeneration;artwork.setImageDrawable(null);if(id.isEmpty())return;artIo.execute(()->{android.graphics.Bitmap bitmap=null;android.media.MediaMetadataRetriever retriever=new android.media.MediaMetadataRetriever();try{retriever.setDataSource(this,Uri.parse(id));byte[] bytes=retriever.getEmbeddedPicture();if(bytes!=null){android.graphics.BitmapFactory.Options opt=new android.graphics.BitmapFactory.Options();opt.inJustDecodeBounds=true;android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);opt.inSampleSize=1;while(Math.max(opt.outWidth,opt.outHeight)/opt.inSampleSize>1000)opt.inSampleSize*=2;opt.inJustDecodeBounds=false;bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length,opt);}}catch(Exception ignored){}finally{try{retriever.release();}catch(Exception ignored){}}final android.graphics.Bitmap result=bitmap;h.post(()->{if(!dead&&artwork!=null&&g==artworkGeneration){artwork.setImageBitmap(result);if(skinDashboard!=null)skinDashboard.canvasView.invalidate();}});});}
  private void library(){LinearLayout tools=row();if(page.equals("音樂庫")){add(tools,button("搜尋",()->{page="搜尋";filter="";render();}),0,48,1);add(tools,button("掃描本機",this::permission),0,48,1);add(tools,button("加入 USB／資料夾",this::chooseFolder),0,48,1);}else if(page.equals("搜尋")){EditText search=new EditText(this);search.setSingleLine();search.setTextColor(fg);search.setHintTextColor(muted);search.setTextSize(20);search.setHint("搜尋歌曲、歌手、專輯（停車時操作）");search.setText(filter);add(tools,search,-1,50,0);search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int count,int after){}public void onTextChanged(CharSequence s,int st,int before,int count){filter=s.toString();populate();}public void afterTextChanged(Editable e){}});}else{add(tools,button("我的最愛",()->{filter="fav";populate();}),0,48,1);add(tools,button("目前播放清單",()->{filter="queue";populate();}),0,48,1);add(tools,button("全部歌曲",()->{filter="";populate();}),0,48,1);}add(body,tools,-1,-2,0);ScrollView scroll=new ScrollView(this);list=col();scroll.addView(list);add(body,scroll,-1,0,1);populate();LinearLayout mini=row();add(mini,button("⏮",()->{if(ctl!=null)ctl.seekToPreviousMediaItem();}),54,48,0);play=button("▶",this::playToggle);add(mini,play,58,48,0);add(mini,button("⏭",()->{if(ctl!=null)ctl.seekToNextMediaItem();}),54,48,0);title=txt("尚未播放",17,fg,true);title.setMaxLines(1);add(mini,title,0,48,1);add(body,mini,-1,-2,0);}
  private void populate(){if(list==null)return;list.removeAllViews();List<Store.Song> selected=new ArrayList<>();String f=filter.toLowerCase(Locale.ROOT);Set<String> fav=Store.favorites(this);List<Store.Song> src=page.equals("播放清單")&&filter.equals("queue")&&ctl!=null?Store.queue(ctl):songs;for(Store.Song s:src){if(page.equals("播放清單")&&filter.equals("fav")&&!fav.contains(s.uri))continue;if(page.equals("搜尋")&&!(s.title+" "+s.artist+" "+s.album).toLowerCase(Locale.ROOT).contains(f))continue;selected.add(s);}if(selected.isEmpty()){add(list,txt("沒有歌曲。請至音樂庫掃描本機或加入資料夾。",18,muted,false),-1,-2,0);return;}for(int i=0;i<selected.size();i++){Store.Song s=selected.get(i);final int n=i;LinearLayout r=row();r.setBackground(shape(panel,10));TextView name=txt(s.title+"  ·  "+s.artist,17,fg,false);name.setSingleLine(true);name.setEllipsize(TextUtils.TruncateAt.END);name.setGravity(Gravity.CENTER_VERTICAL);name.setOnClickListener(v->{userInteracted=true;autoPending=false;setQueue(selected,n,0,true);page="首頁";render();});add(r,name,0,52,1);add(r,button(fav.contains(s.uri)?"♥":"♡",()->{Store.favorite(this,s.uri);populate();}),54,48,0);add(r,button("▶",()->{userInteracted=true;autoPending=false;setQueue(selected,n,0,true);page="首頁";render();}),54,48,0);add(list,r,-1,-2,0);}}
- private void settings(){ScrollView scroll=new ScrollView(this);LinearLayout content=col();scroll.addView(content);Switch auto=new Switch(this);auto.setText("啟動後自動播放（首次需授權音樂）");auto.setTextSize(19);auto.setTextColor(fg);auto.setChecked(Store.prefs(this).getBoolean("auto",true));auto.setOnCheckedChangeListener((b,v)->Store.prefs(this).edit().putBoolean("auto",v).apply());add(content,auto,-1,54,0);addToggle(content,"恢復上次歌曲","resumeSong",true);addToggle(content,"記憶上次播放進度","resumePosition",true);addToggle(content,"啟動音量保護（限制播放器初始增益）","volumeGuard",true);addToggle(content,"播放音量淡入","fadeIn",true);add(content,txt("介面主題",18,muted,true),-1,-2,0);LinearLayout themes=row();for(String t:new String[]{"冰晶藍","香檳金"})add(themes,button(t,()->{Store.prefs(this).edit().putString("theme",t).apply();theme();render();}),0,48,1);add(content,themes,-1,-2,0);LinearLayout vol=row();add(vol,txt("音樂音量",18,fg,true),-2,-2,0);android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);SeekBar volume=new SeekBar(this);volume.setMax(am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));volume.setProgress(am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC));volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)try{am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,p,0);}catch(Exception ignored){}}});add(vol,volume,0,48,1);add(content,vol,-1,-2,0);add(content,txt("bmusi 1.0.0 · 本機音樂播放器\n開機自啟由安卓盒設定；方向盤控制取決於盒子是否傳送媒體按鍵。請停車後管理歌曲及設定。",15,muted,false),-1,-2,0);add(body,scroll,-1,0,1);}
+ private void settings(){ScrollView scroll=new ScrollView(this);LinearLayout content=col();scroll.addView(content);Switch auto=new Switch(this);auto.setText("啟動後自動播放（首次需授權音樂）");auto.setTextSize(19);auto.setTextColor(fg);auto.setChecked(Store.prefs(this).getBoolean("auto",true));auto.setOnCheckedChangeListener((b,v)->Store.prefs(this).edit().putBoolean("auto",v).apply());add(content,auto,-1,54,0);addToggle(content,"恢復上次歌曲","resumeSong",true);addToggle(content,"記憶上次播放進度","resumePosition",true);addToggle(content,"啟動音量保護（限制播放器初始增益）","volumeGuard",true);addToggle(content,"播放音量淡入","fadeIn",true);add(content,txt("介面主題",18,muted,true),-1,-2,0);LinearLayout themes=row();for(String t:new String[]{"冰晶藍","香檳金"})add(themes,button(t,()->{Store.prefs(this).edit().putString("theme",t).apply();theme();render();}),0,48,1);add(content,themes,-1,-2,0);LinearLayout vol=row();add(vol,txt("音樂音量",18,fg,true),-2,-2,0);android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);SeekBar volume=new SeekBar(this);volume.setMax(am.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC));volume.setProgress(am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC));volume.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar b){}public void onStopTrackingTouch(SeekBar b){}public void onProgressChanged(SeekBar b,int p,boolean user){if(user)try{am.setStreamVolume(android.media.AudioManager.STREAM_MUSIC,p,0);}catch(Exception ignored){}}});add(vol,volume,0,48,1);add(content,vol,-1,-2,0);add(content,txt("bmusi 1.1.0 · 本機音樂播放器\n開機自啟由安卓盒設定；方向盤控制取決於盒子是否傳送媒體按鍵。請停車後管理歌曲及設定。",15,muted,false),-1,-2,0);add(body,scroll,-1,0,1);}
  private void addToggle(LinearLayout content,String label,String key,boolean def){Switch sw=new Switch(this);sw.setText(label);sw.setTextSize(18);sw.setTextColor(fg);sw.setChecked(Store.prefs(this).getBoolean(key,def));sw.setOnCheckedChangeListener((b,v)->Store.prefs(this).edit().putBoolean(key,v).apply());add(content,sw,-1,54,0);}
- private void refresh(){updateClock();if(ctl==null)return;MediaItem m=ctl.getCurrentMediaItem();loadArtwork(m);if(status!=null&&!scanning)status.setText(ctl.isPlaying()?"● 播放中":autoPending?"等待音樂來源":Store.prefs(this).getBoolean("auto",true)?"自動播放已啟用":"手動播放");if(title!=null)title.setText(m==null?"尚未選擇音樂":Store.str(ctl.getMediaMetadata().title));if(artist!=null)artist.setText(m==null?"先掃描或加入資料夾":Store.str(ctl.getMediaMetadata().artist));if(play!=null)play.setText(ctl.getPlayWhenReady()?"Ⅱ":"▶");if(heart!=null)heart.setText(m!=null&&Store.favorites(this).contains(m.mediaId)?"♥\n我的最愛":"♡\n我的最愛");if(heart!=null)heart.setTextColor(m!=null&&Store.favorites(this).contains(m.mediaId)?gold:fg);if(quickHeart!=null){quickHeart.setText(m!=null&&Store.favorites(this).contains(m.mediaId)?"♥":"♡");quickHeart.setTextColor(m!=null&&Store.favorites(this).contains(m.mediaId)?gold:fg);}if(shuffle!=null)shuffle.setTextColor(ctl.getShuffleModeEnabled()?gold:muted);if(repeat!=null){repeat.setText(ctl.getRepeatMode()==1?"↻\n單曲循環":ctl.getRepeatMode()==2?"↻\n清單循環":"↻\n不循環");repeat.setTextColor(ctl.getRepeatMode()==0?muted:gold);}long duration=ctl.getDuration(),pos=ctl.getCurrentPosition();if(time!=null)time.setText(fmt(pos));if(endTime!=null)endTime.setText(fmt(duration));if(seek!=null&&!dragging)seek.setProgress(duration>0?(int)Math.min(1000,pos*1000/duration):0);}
+ private void refresh(){updateClock();if(skinDashboard!=null)skinDashboard.canvasView.invalidate();if(ctl==null)return;MediaItem m=ctl.getCurrentMediaItem();loadArtwork(m);if(status!=null&&!scanning)status.setText(ctl.isPlaying()?"● 播放中":autoPending?"等待音樂來源":Store.prefs(this).getBoolean("auto",true)?"自動播放已啟用":"手動播放");if(title!=null)title.setText(m==null?"尚未選擇音樂":Store.str(ctl.getMediaMetadata().title));if(artist!=null)artist.setText(m==null?"先掃描或加入資料夾":Store.str(ctl.getMediaMetadata().artist));if(play!=null)play.setText(ctl.getPlayWhenReady()?"Ⅱ":"▶");if(heart!=null)heart.setText(m!=null&&Store.favorites(this).contains(m.mediaId)?"♥\n我的最愛":"♡\n我的最愛");if(heart!=null)heart.setTextColor(m!=null&&Store.favorites(this).contains(m.mediaId)?gold:fg);if(quickHeart!=null){quickHeart.setText(m!=null&&Store.favorites(this).contains(m.mediaId)?"♥":"♡");quickHeart.setTextColor(m!=null&&Store.favorites(this).contains(m.mediaId)?gold:fg);}if(shuffle!=null)shuffle.setTextColor(ctl.getShuffleModeEnabled()?gold:muted);if(repeat!=null){repeat.setText(ctl.getRepeatMode()==1?"↻\n單曲循環":ctl.getRepeatMode()==2?"↻\n清單循環":"↻\n不循環");repeat.setTextColor(ctl.getRepeatMode()==0?muted:gold);}long duration=ctl.getDuration(),pos=ctl.getCurrentPosition();if(time!=null)time.setText(fmt(pos));if(endTime!=null)endTime.setText(fmt(duration));if(seek!=null&&!dragging)seek.setProgress(duration>0?(int)Math.min(1000,pos*1000/duration):0);}
  private String fmt(long x){long sec=Math.max(0,x)/1000;return String.format(Locale.ROOT,"%02d:%02d",sec/60,sec%60);}
  @Override protected void onDestroy(){dead=true;h.removeCallbacksAndMessages(null);io.shutdownNow();if(mediaReceiverRegistered)try{unregisterReceiver(mediaReceiver);}catch(Exception ignored){}artIo.shutdownNow();if(pending!=null)MediaController.releaseFuture(pending);super.onDestroy();}
 }
