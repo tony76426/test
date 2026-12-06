@@ -265,7 +265,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onDraw(Canvas c){
  if(getHeight()<=0||getWidth()<=0)return;float scale=getHeight()/720f;c.save();c.scale(scale,scale);float width=virtualWidth();p.setColor(Color.WHITE);p.setShader(null);
- if(skin!=null){if(!champagne)p.setColorFilter(midnightFilter());slice(c,0,528,false);p.setColorFilter(null);}else{c.drawColor(bg);}
+ c.drawColor(bg);if(skin!=null){int decorative=c.save();c.clipRect(map(193,false),0,width,528);if(!champagne)p.setColorFilter(midnightFilter());slice(c,0,528,false);p.setColorFilter(null);c.restoreToCount(decorative);}
  p.setShader(new LinearGradient(0,0,map(193,false),528,new int[]{champagne?0xff292726:0xff08121c,bg},null,Shader.TileMode.CLAMP));c.drawRect(0,0,map(193,false),528,p);p.setShader(null);
  p.setColor(champagne?0xff554b40:0xff29465d);c.drawRect(map(193,false)-1,0,map(193,false),528,p);
  p.setColor(bg);c.drawRect(0,528,width,720,p);
